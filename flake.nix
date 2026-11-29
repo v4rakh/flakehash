@@ -27,6 +27,7 @@
             # Keep in sync with internal/meta.Version.
             version = "0.2.1";
             src = ./.;
+            go = pkgs.go_1_26;
             ldflags = [
               "-s"
               "-w"
@@ -39,7 +40,7 @@
             packages = with pkgs; [
               git-cliff
               gnumake
-              go
+              go_1_26
               golangci-lint
               govulncheck
               grype

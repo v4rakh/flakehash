@@ -9,5 +9,7 @@ jobs:
         name: Native - build
       - uses: ./.forgejo/actions/native-scan
         name: Native - scan
+      - uses: ./.forgejo/actions/native-security
+        name: Native - security
       - uses: ./.forgejo/actions/native-test
         name: Native - test

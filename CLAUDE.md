@@ -19,14 +19,14 @@ make build-all    # cross-compile linux/darwin, amd64/arm64 into ./bin
 make test         # go test -race -coverprofile=coverage.out ./...
 make lint         # golangci-lint run ./...
 make lint-fix     # golangci-lint run --fix ./...
-make audit        # govulncheck ./...
+make security     # govulncheck ./...
 make scan         # grype against ./bin (needs build-all first; needs nix develop)
 make clean        # remove bin/ and coverage artifacts
 ```
 
 Run a single test: `go test -run TestFixTarget/gives_up_after_max_iterations ./internal/nixhash/...`
 
-`grype` and `govulncheck` aren't ambient tools — run `make scan`/`make audit`
+`grype` and `govulncheck` aren't ambient tools — run `make scan`/`make security`
 inside `nix develop` (the flake's devShell provides `go`, `golangci-lint`,
 `govulncheck`, `grype`, `git-cliff`).
 
@@ -68,8 +68,8 @@ is a one-shot CLI, not a daemon.
 
 ### CI/CD (`.forgejo/`)
 
-Composite actions (`native-build`, `native-scan`, `native-test`, `release`)
-run everything inside `nix develop` on a self-hosted `native` runner.
+Composite actions (`native-build`, `native-scan`, `native-security`, `native-test`,
+`release`) run everything inside `nix develop` on a self-hosted `native` runner.
 `build.yaml` runs on every push; `release.yaml` is a manual
 `workflow_dispatch` with a `version` input that must match
 `internal/meta.Version`/`flake.nix`'s version — it builds all four

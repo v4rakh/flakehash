@@ -5,7 +5,7 @@ LDFLAGS=-ldflags "-s -w"
 
 CMD_GO_FILES=./cmd/flakehash
 
-.PHONY: all build build-all clean test lint lint-fix fmt run install dependencies audit scan help
+.PHONY: all build build-all clean test lint lint-fix fmt run install dependencies security scan help
 
 all: clean lint test build
 
@@ -53,8 +53,8 @@ fmt:
 	$(GO) fmt ./...
 	$(GO) vet ./...
 
-## audit: Audit dependencies for known vulnerabilities
-audit:
+## security: Audit Go dependencies for known vulnerabilities with govulncheck
+security:
 	@echo "Auditing dependencies..."
 	govulncheck ./...
 
