@@ -53,7 +53,7 @@ func main() {
 
 	anyChanged := false
 	for _, target := range targets {
-		changed, err := nixhash.FixTarget(ctx, target, files, *maxIterations, nixhash.Build)
+		changed, err := nixhash.FixTarget(ctx, target, files, *maxIterations, nixhash.CLI{})
 		anyChanged = anyChanged || changed
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%s: %v\n", target, err)

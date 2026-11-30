@@ -37,9 +37,21 @@ and `make dependencies`/`make install` are no-ops beyond `go mod download`/`tidy
 
 - `cmd/flakehash/main.go` — flag parsing and wiring only. No business logic.
 - `internal/nixhash/nixhash.go` — all the logic:
-  - `Build` runs the real `nix build` subprocess; `BuildFunc` is the
-    injectable seam (`FixTarget(ctx, target, files, maxIterations, build)`)
+  - `CLI` runs the real `nix` subprocesses; the `Nix` interface is the
+    injectable seam (`FixTarget(ctx, target, files, maxIterations, nix)`)
     that lets tests drive `FixTarget` without shelling out to `nix`.
+  - `refetchMismatch` handles the case where `nix build` fails without
+    reporting a mismatch at all: a fixed-output path is addressed by its
+    *specified* hash, so a stale-but-previously-built hash still resolves
+    to a valid store path, and Nix hands the build its old dependencies
+    instead of fetching (pnpm then dies with
+    `ERR_PNPM_NO_OFFLINE_TARBALL`). Recovery is `nix derivation show
+    --recursive` to find the target's fixed-output derivations, then
+    `nix build <drv>^* --rebuild` to force the fetch and make Nix compare
+    the hashes. Only derivations whose hash appears in the `--file` set
+    are rebuilt — that both skips the hundreds of nixpkgs fixed outputs in
+    a closure and keeps `flakehash` from re-running fetchers the user
+    never pinned.
   - `hashMismatchRe` requires Nix's own `hash mismatch in fixed-output
     derivation` preamble immediately before the `specified:`/`got:` pair —
     it deliberately does NOT match those tokens anywhere in the output,

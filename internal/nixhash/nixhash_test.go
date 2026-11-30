@@ -21,6 +21,27 @@ func mismatchOutput(old, got string) string {
 		"  got:       " + got + "\n"
 }
 
+// fakeNix drives FixTarget without running nix. A nil func means the
+// command is never expected to be called.
+type fakeNix struct {
+	build   func(ctx context.Context, target string) (string, error)
+	fods    []FixedOutput
+	fodsErr error
+	rebuild func(ctx context.Context, drv string) (string, error)
+}
+
+func (f fakeNix) Build(ctx context.Context, target string) (string, error) {
+	return f.build(ctx, target)
+}
+
+func (f fakeNix) FixedOutputs(context.Context, string) ([]FixedOutput, error) {
+	return f.fods, f.fodsErr
+}
+
+func (f fakeNix) Rebuild(ctx context.Context, drv string) (string, error) {
+	return f.rebuild(ctx, drv)
+}
+
 func writeFile(t *testing.T, dir, name, content string) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
@@ -120,7 +141,7 @@ func TestFixTarget(t *testing.T) {
 			return "", nil
 		}
 
-		changed, err := FixTarget(t.Context(), "pkg", nil, 10, build)
+		changed, err := FixTarget(t.Context(), "pkg", nil, 10, fakeNix{build: build})
 		if err != nil {
 			t.Fatalf("FixTarget() error = %v", err)
 		}
@@ -145,7 +166,7 @@ func TestFixTarget(t *testing.T) {
 			return "", nil
 		}
 
-		changed, err := FixTarget(t.Context(), "pkg", []string{file}, 10, build)
+		changed, err := FixTarget(t.Context(), "pkg", []string{file}, 10, fakeNix{build: build})
 		if err != nil {
 			t.Fatalf("FixTarget() error = %v", err)
 		}
@@ -170,7 +191,7 @@ func TestFixTarget(t *testing.T) {
 			return "error: something unrelated failed", errors.New("build failed")
 		}
 
-		_, err := FixTarget(t.Context(), "pkg", nil, 10, build)
+		_, err := FixTarget(t.Context(), "pkg", nil, 10, fakeNix{build: build})
 		if err == nil || !strings.Contains(err.Error(), "no hash mismatch found") {
 			t.Fatalf("FixTarget() error = %v, want 'no hash mismatch found'", err)
 		}
@@ -181,7 +202,7 @@ func TestFixTarget(t *testing.T) {
 			return "specified: " + oldHash + "\ngot: " + newHash + "\n", errors.New("build failed")
 		}
 
-		_, err := FixTarget(t.Context(), "pkg", nil, 10, build)
+		_, err := FixTarget(t.Context(), "pkg", nil, 10, fakeNix{build: build})
 		if err == nil || !strings.Contains(err.Error(), "no hash mismatch found") {
 			t.Fatalf("FixTarget() error = %v, want 'no hash mismatch found'", err)
 		}
@@ -192,7 +213,7 @@ func TestFixTarget(t *testing.T) {
 			return mismatchOutput(oldHash, oldHash), errors.New("hash mismatch")
 		}
 
-		_, err := FixTarget(t.Context(), "pkg", nil, 10, build)
+		_, err := FixTarget(t.Context(), "pkg", nil, 10, fakeNix{build: build})
 		if err == nil || !strings.Contains(err.Error(), "not a hash mismatch") {
 			t.Fatalf("FixTarget() error = %v, want 'not a hash mismatch'", err)
 		}
@@ -206,9 +227,91 @@ func TestFixTarget(t *testing.T) {
 			return mismatchOutput(oldHash, newHash), errors.New("hash mismatch")
 		}
 
-		_, err := FixTarget(t.Context(), "pkg", []string{file}, 10, build)
+		_, err := FixTarget(t.Context(), "pkg", []string{file}, 10, fakeNix{build: build})
 		if err == nil || !strings.Contains(err.Error(), "not found in any of") {
 			t.Fatalf("FixTarget() error = %v, want 'not found in any of'", err)
+		}
+	})
+
+	t.Run("re-fetches pinned fixed outputs when the build reports no mismatch", func(t *testing.T) {
+		dir := t.TempDir()
+		file := writeFile(t, dir, "flake.nix", "hash = \""+oldHash+"\";\n")
+
+		calls := 0
+		var rebuilt []string
+		nix := fakeNix{
+			build: func(context.Context, string) (string, error) {
+				calls++
+				if calls == 1 {
+					return "ERR_PNPM_NO_OFFLINE_TARBALL", errors.New("build failed")
+				}
+				return "", nil
+			},
+			fods: []FixedOutput{
+				{Drv: "/nix/store/other.drv", Hash: "sha256-notinthefile="},
+				{Drv: "/nix/store/deps.drv", Hash: oldHash},
+			},
+			rebuild: func(_ context.Context, drv string) (string, error) {
+				rebuilt = append(rebuilt, drv)
+				return mismatchOutput(oldHash, newHash), errors.New("hash mismatch")
+			},
+		}
+
+		changed, err := FixTarget(t.Context(), "pkg", []string{file}, 10, nix)
+		if err != nil {
+			t.Fatalf("FixTarget() error = %v", err)
+		}
+		if !changed {
+			t.Fatal("FixTarget() changed = false, want true")
+		}
+		// Only the hash the file pins may be re-fetched.
+		if len(rebuilt) != 1 || rebuilt[0] != "/nix/store/deps.drv" {
+			t.Fatalf("rebuilt = %v, want [/nix/store/deps.drv]", rebuilt)
+		}
+
+		got, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatalf("reading %s: %v", file, err)
+		}
+		if !strings.Contains(string(got), newHash) {
+			t.Fatalf("file content = %q, want new hash", got)
+		}
+	})
+
+	t.Run("reports the original failure when no re-fetch finds a mismatch", func(t *testing.T) {
+		dir := t.TempDir()
+		file := writeFile(t, dir, "flake.nix", "hash = \""+oldHash+"\";\n")
+
+		nix := fakeNix{
+			build: func(context.Context, string) (string, error) {
+				return "error: syntax error in main.go", errors.New("build failed")
+			},
+			fods: []FixedOutput{{Drv: "/nix/store/deps.drv", Hash: oldHash}},
+			rebuild: func(context.Context, string) (string, error) {
+				return "", nil // hash was fine, the fetch succeeds
+			},
+		}
+
+		_, err := FixTarget(t.Context(), "pkg", []string{file}, 10, nix)
+		if err == nil || !strings.Contains(err.Error(), "no hash mismatch found") {
+			t.Fatalf("FixTarget() error = %v, want 'no hash mismatch found'", err)
+		}
+		if !strings.Contains(err.Error(), "syntax error in main.go") {
+			t.Fatalf("FixTarget() error = %v, want the original build output", err)
+		}
+	})
+
+	t.Run("reports a failure to list fixed outputs", func(t *testing.T) {
+		nix := fakeNix{
+			build: func(context.Context, string) (string, error) {
+				return "", errors.New("build failed")
+			},
+			fodsErr: errors.New("nix derivation show: no such attribute"),
+		}
+
+		_, err := FixTarget(t.Context(), "pkg", nil, 10, nix)
+		if err == nil || !strings.Contains(err.Error(), "no such attribute") {
+			t.Fatalf("FixTarget() error = %v, want the derivation show failure", err)
 		}
 	})
 
@@ -226,7 +329,7 @@ func TestFixTarget(t *testing.T) {
 			return mismatchOutput(specified, got), errors.New("hash mismatch")
 		}
 
-		_, err := FixTarget(t.Context(), "pkg", []string{file}, 3, build)
+		_, err := FixTarget(t.Context(), "pkg", []string{file}, 3, fakeNix{build: build})
 		if err == nil || !strings.Contains(err.Error(), "gave up after 3 iterations") {
 			t.Fatalf("FixTarget() error = %v, want 'gave up after 3 iterations'", err)
 		}

@@ -6,6 +6,12 @@ builds a target, extracts the `specified`/`got` hash from the resulting Nix
 error, patches it into the file, and rebuilds — repeating per target until
 the build succeeds or it gives up.
 
+When a stale hash still points at a valid store path, Nix reuses the old
+dependencies instead of fetching, so the build fails without reporting a
+mismatch at all (for example pnpm's `ERR_PNPM_NO_OFFLINE_TARBALL`).
+`flakehash` then re-runs the fixed-output derivations your files pin with
+`--rebuild`, which forces the fetch and produces the real mismatch.
+
 ## Usage
 
 ```bash
