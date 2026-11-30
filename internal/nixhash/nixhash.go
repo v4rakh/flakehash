@@ -69,7 +69,7 @@ func FixTarget(ctx context.Context, target string, files []string, maxIterations
 
 		match := hashMismatchRe.FindStringSubmatch(output)
 		if match == nil {
-			return changed, fmt.Errorf("build failed, no hash mismatch found in output:\n%s", output)
+			return changed, fmt.Errorf("build failed, no hash mismatch found in output: %w\n%s", err, output)
 		}
 
 		oldHash, newHash := match[1], match[2]
