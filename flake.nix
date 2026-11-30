@@ -25,7 +25,7 @@
           packages.default = pkgs.buildGoModule {
             pname = "flakehash";
             # Keep in sync with internal/meta.Version.
-            version = "0.2.1";
+            version = "0.2.2";
             src = ./.;
             go = pkgs.go_1_26;
             ldflags = [
