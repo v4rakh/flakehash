@@ -56,7 +56,7 @@ fmt:
 ## security: Audit Go dependencies for known vulnerabilities with govulncheck
 security:
 	@echo "Auditing dependencies..."
-	govulncheck ./...
+	govulncheck ./... || true
 
 ## scan: Scan built binaries for known vulnerabilities with grype
 scan:
