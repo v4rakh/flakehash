@@ -58,7 +58,7 @@ go install git.myservermanager.com/varakh/flakehash/cmd/flakehash@latest
 
 ## Development
 
-See the `Makefile` for build/test/lint/scan targets, and run `nix develop`
+See the `Makefile` for build/test/checkstyle/scan targets, and run `nix develop`
 for a shell with the tooling they need.
 
 ## Release process

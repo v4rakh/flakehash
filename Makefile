@@ -1,82 +1,73 @@
-BINARY_NAME=flakehash
-GO=go
-GOFLAGS=-v
-LDFLAGS=-ldflags "-s -w"
+GO ?= GO111MODULE=on CGO_ENABLED=0 go
+GO_TEST ?= CGO_ENABLED=1 go
+GOOS ?= $(shell $(GO) version | cut -d' ' -f4 | cut -d'/' -f1)
+GOARCH ?= $(shell $(GO) version | cut -d' ' -f4 | cut -d'/' -f2)
 
-CMD_GO_FILES=./cmd/flakehash
+CMD_GO_FILES ?= ./cmd/flakehash
 
-.PHONY: all build build-all clean test lint lint-fix fmt run install dependencies security scan help
+export GO111MODULE=on
 
-all: clean lint test build
+GRYPE ?= grype
 
-## build: Build the flakehash binary for the host platform
-build:
-	@echo "Building $(BINARY_NAME)..."
-	$(GO) build $(GOFLAGS) -trimpath $(LDFLAGS) -o bin/$(BINARY_NAME) $(CMD_GO_FILES)
+BIN_DIR = $(shell pwd)/bin
+TEST_DIR = $(shell pwd)/coverage
 
-## build-all: Cross-compile for linux/darwin, amd64/arm64 (the platforms Nix runs on)
-build-all: build-all-linux-amd64 build-all-linux-arm64 build-all-darwin-amd64 build-all-darwin-arm64
-
-build-all-linux-amd64:
-	GOOS=linux GOARCH=amd64 $(GO) build -trimpath $(LDFLAGS) -o bin/$(BINARY_NAME)-linux-amd64 $(CMD_GO_FILES)
-build-all-linux-arm64:
-	GOOS=linux GOARCH=arm64 $(GO) build -trimpath $(LDFLAGS) -o bin/$(BINARY_NAME)-linux-arm64 $(CMD_GO_FILES)
-build-all-darwin-amd64:
-	GOOS=darwin GOARCH=amd64 $(GO) build -trimpath $(LDFLAGS) -o bin/$(BINARY_NAME)-darwin-amd64 $(CMD_GO_FILES)
-build-all-darwin-arm64:
-	GOOS=darwin GOARCH=arm64 $(GO) build -trimpath $(LDFLAGS) -o bin/$(BINARY_NAME)-darwin-arm64 $(CMD_GO_FILES)
-
-## clean: Clean build artifacts
 clean:
-	@echo "Cleaning..."
-	rm -rf bin/
-	rm -f coverage.out coverage.html
+	@rm -rf ${BIN_DIR}
+	@rm -rf ${TEST_DIR}
+	@$(GO) clean -testcache
 
-## test: Run all tests with race detection and coverage
-test:
-	@echo "Running tests..."
-	$(GO) test -v -race -coverprofile=coverage.out ./...
-	$(GO) tool cover -html=coverage.out -o coverage.html
-
-## lint: Run golangci-lint
-lint:
-	@echo "Running linter..."
-	golangci-lint run ./...
-
-## lint-fix: Run golangci-lint with autofix
-lint-fix:
-	@echo "Running linter with auto-fix..."
-	golangci-lint run --fix ./...
-
-## fmt: Format and vet code
-fmt:
-	$(GO) fmt ./...
-	$(GO) vet ./...
-
-## security: Audit Go dependencies for known vulnerabilities with govulncheck
-security:
-	@echo "Auditing dependencies..."
-	govulncheck ./... || true
-
-## scan: Scan built binaries for known vulnerabilities with grype
-scan:
-	@NO_COLOR=1 grype -v -o table --file bin/grype.txt --fail-on critical bin/ || true
-	@cat bin/grype.txt
-
-## run: Build and run flakehash
-run: build
-	./bin/$(BINARY_NAME)
-
-## dependencies: Download module dependencies without mutating go.mod (CI)
 dependencies:
 	$(GO) mod download
 
-## install: Tidy and verify module dependencies (local dev)
-install:
-	$(GO) mod download
-	$(GO) mod tidy
+checkstyle:
+	golangci-lint cache clean
+	golangci-lint run
 
-## help: Show this help message
-help:
-	@echo "Usage: make [target]"
-	@sed -n 's/^##//p' $(MAKEFILE_LIST) | column -t -s ':' | sed -e 's/^/ /'
+checkstyle-fix:
+	golangci-lint cache clean
+	golangci-lint run --fix
+
+test:
+	$(GO_TEST) test -race -shuffle on -v ./...
+test-coverage:
+	@mkdir -p ${TEST_DIR}
+	$(GO_TEST) test -coverprofile ${TEST_DIR}/coverage.out -race -shuffle on -v ./...
+	@grep -v -E "_generated.go|_test.go|main.go" ${TEST_DIR}/coverage.out > ${TEST_DIR}/coverage.final.out || true
+	$(GO_TEST) tool cover -func=${TEST_DIR}/coverage.final.out
+
+scan:
+	@NO_COLOR=1 $(GRYPE) -v -o table --file bin/grype.txt --fail-on critical bin/ || true
+	@cat ./bin/grype.txt
+
+security:
+	govulncheck ./... || true
+
+build:
+	$(GO) build -trimpath -ldflags="-s -w" -o ${BIN_DIR}/flakehash-${GOOS}-${GOARCH} ${CMD_GO_FILES}
+
+build-all: build-darwin-amd64 build-darwin-arm64 build-linux-amd64 build-linux-arm64
+
+build-darwin-amd64:
+	GOOS=darwin GOARCH=amd64 $(GO) build -trimpath -ldflags="-s -w" -o ${BIN_DIR}/flakehash-darwin-amd64 ${CMD_GO_FILES}
+build-darwin-arm64:
+	GOOS=darwin GOARCH=arm64 $(GO) build -trimpath -ldflags="-s -w" -o ${BIN_DIR}/flakehash-darwin-arm64 ${CMD_GO_FILES}
+build-linux-amd64:
+	GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags="-s -w" -o ${BIN_DIR}/flakehash-linux-amd64 ${CMD_GO_FILES}
+build-linux-arm64:
+	GOOS=linux GOARCH=arm64 $(GO) build -trimpath -ldflags="-s -w" -o ${BIN_DIR}/flakehash-linux-arm64 ${CMD_GO_FILES}
+
+dev-server:
+	$(GO) run ${CMD_GO_FILES}
+
+.PHONY: clean \
+	dependencies \
+	checkstyle \
+	checkstyle-fix \
+	test test-coverage \
+	scan \
+	security \
+	build build-all \
+	build-darwin-amd64 build-darwin-arm64 \
+	build-linux-amd64 build-linux-arm64 \
+	dev-server

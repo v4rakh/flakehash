@@ -14,14 +14,16 @@ exhausted. See README.md for CLI usage.
 ## Commands
 
 ```bash
-make build       # build ./bin/flakehash for the host platform
-make build-all    # cross-compile linux/darwin, amd64/arm64 into ./bin
-make test         # go test -race -coverprofile=coverage.out ./...
-make lint         # golangci-lint run ./...
-make lint-fix     # golangci-lint run --fix ./...
-make security     # govulncheck ./...
-make scan         # grype against ./bin (needs build-all first; needs nix develop)
-make clean        # remove bin/ and coverage artifacts
+make build           # build ./bin/flakehash-<os>-<arch> for the host platform
+make build-all       # cross-compile linux/darwin, amd64/arm64 into ./bin
+make test            # go test -race -shuffle on ./...
+make test-coverage   # tests with coverage into ./coverage, prints per-function coverage
+make checkstyle      # golangci-lint run
+make checkstyle-fix  # golangci-lint run --fix
+make security        # govulncheck ./...
+make scan            # grype against ./bin (needs build-all first; needs nix develop)
+make dev-server      # go run ./cmd/flakehash
+make clean           # remove bin/ and coverage/
 ```
 
 Run a single test: `go test -run TestFixTarget/gives_up_after_max_iterations ./internal/nixhash/...`
@@ -31,7 +33,7 @@ inside `nix develop` (the flake's devShell provides `go`, `golangci-lint`,
 `govulncheck`, `grype`, `git-cliff`).
 
 There are no third-party Go dependencies (stdlib only) — no `go.sum` exists,
-and `make dependencies`/`make install` are no-ops beyond `go mod download`/`tidy`.
+and `make dependencies` is a no-op beyond `go mod download`.
 
 ## Architecture
 
@@ -73,10 +75,8 @@ and `make dependencies`/`make install` are no-ops beyond `go mod download`/`tidy
 ### Nix packaging
 
 `flake.nix` builds `packages.default` via `buildGoModule` with
-`vendorHash = null` (no third-party deps to vendor) and exposes
-`nixosModules.default` (from `nix/module.nix`) as a `programs.flakehash.enable`
-toggle — it only adds the package to `environment.systemPackages`, since this
-is a one-shot CLI, not a daemon.
+`vendorHash = null` (no third-party deps to vendor). There is no NixOS module:
+this is a one-shot CLI, not a daemon.
 
 ### CI/CD (`.forgejo/`)
 
