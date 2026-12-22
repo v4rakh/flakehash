@@ -37,7 +37,7 @@ test-coverage:
 	$(GO_TEST) tool cover -func=${TEST_DIR}/coverage.final.out
 
 scan:
-	@NO_COLOR=1 $(GRYPE) -v -o table --file bin/grype.txt --fail-on critical bin/ || true
+	@NO_COLOR=1 $(GRYPE) -q -o table --file bin/grype.txt --fail-on critical bin/ || true
 	@cat ./bin/grype.txt
 
 security:
