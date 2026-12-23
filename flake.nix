@@ -4,6 +4,10 @@
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
+    versync = {
+      url = "git+https://git.myservermanager.com/varakh/versync?ref=refs/tags/v0.2.0";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -20,7 +24,7 @@
       ];
 
       perSystem =
-        { pkgs, ... }:
+        { pkgs, inputs', ... }:
         {
           packages.default = pkgs.buildGoModule {
             pname = "flakehash";
@@ -38,12 +42,16 @@
 
           devShells.default = pkgs.mkShell {
             packages = with pkgs; [
+              curl
               git-cliff
               gnumake
               go_1_26
               golangci-lint
               govulncheck
               grype
+              jq
+              openssh
+              inputs'.versync.packages.default
             ];
           };
         };
