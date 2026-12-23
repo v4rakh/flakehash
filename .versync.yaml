@@ -1,0 +1,6 @@
+type: semver
+files:
+  - path: flake.nix
+    pattern: '^\s*version = "([^"]+)";$'
+  - path: internal/meta/meta.go
+    pattern: '^\s*Version\s*=\s*"([^"]+)"$'
