@@ -68,9 +68,9 @@ and `make dependencies` is a no-op beyond `go mod download`.
     the rename — never an in-place truncate, so a crash mid-write can't
     corrupt the target Nix file.
 - `internal/meta/meta.go` — `Name`/`Version` constants. `Version` is a
-  hardcoded string kept in sync BY HAND with `flake.nix`'s
-  `packages.default.version` — there is no git-describe/ldflags derivation.
-  When cutting a release, bump both together.
+  hardcoded string that versync keeps in sync with `flake.nix`'s
+  `packages.default.version` through `.versync.yaml` — there is no
+  git-describe/ldflags derivation.
 
 ### Nix packaging
 
@@ -81,9 +81,10 @@ this is a one-shot CLI, not a daemon.
 ### CI/CD (`.forgejo/`)
 
 Composite actions (`native-build`, `native-scan`, `native-security`, `native-test`,
-`release`) run everything inside `nix develop` on a self-hosted `native` runner.
-`build.yaml` runs on every push; `release.yaml` is a manual
-`workflow_dispatch` with a `version` input that must match
-`internal/meta.Version`/`flake.nix`'s version — it builds all four
-platform binaries, scans them with `grype`, and uploads `bin/` as Forgejo
-release assets. There is intentionally no OCI/Docker build step.
+`native-tools`, `release`) run everything inside `nix develop` on a self-hosted
+`native` runner. `build.yaml` runs on every push and fails unless the version
+matches the commits since the last tag, so a `feat` needs `versync bump minor`
+and a breaking change `versync bump major` in the same MR. `release.yaml`
+releases `main` automatically (see the README) — it builds all four platform
+binaries, scans them with `grype`, and uploads `bin/` as Forgejo release assets
+with the changelog as notes. There is intentionally no OCI/Docker build step.

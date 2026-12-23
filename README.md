@@ -63,8 +63,26 @@ for a shell with the tooling they need.
 
 ## Release process
 
-Version is a hardcoded constant, kept in sync by hand in
-`internal/meta.Version` and `flake.nix`'s `version`. Bump both, commit, then
-trigger the `release` workflow (Forgejo Actions, manual dispatch) with the
-matching version — it builds, scans, and publishes the binaries as a
-Forgejo release.
+The version in the files `.versync.yaml` lists is always the version of the next
+release. On every push, the
+[version guard](https://git.myservermanager.com/msm/forgejo-actions-version-guard)
+requires it to be the next patch after the last tag, unless the commits since
+then call for more: a `feat` needs the next minor version, a breaking change the
+next major version. An MR that adds the first `feat` or breaking change since
+the last release raises the version itself with `versync bump minor` or
+`versync bump major` in `nix develop`.
+
+The `release.yaml` workflow releases `main` through
+[auto-release](https://git.myservermanager.com/msm/forgejo-actions-auto-release):
+
+- every Monday at 04:00 UTC, if the pipeline passed on the latest commit of
+  `main`, never a major version
+- when run by hand on `main`, majors included. It does not check the pipeline,
+  so start it only on a green `main`
+
+It releases only if there are commits since the last tag that would appear in
+the changelog. It tags the current commit with the version from the files,
+raises them to the next patch in a `release: prepare next cycle` commit and
+pushes both. The same run then publishes the tag: the binaries and a Forgejo
+release with the changelog from `git-cliff`. Pushing a tag publishes nothing.
+Tags carry a `v` prefix, the files do not.
